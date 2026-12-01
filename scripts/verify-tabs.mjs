@@ -288,6 +288,35 @@ window.__t = {
       bubbles: true, cancelable: true, clientX: 2, clientY: 2
     }));
     return true;
+  },
+  tabBarStyle() {
+    var list = this.q('[role="tablist"]');
+    var tab = this.q('[data-tool-tab]');
+    if (!list || !tab) return null;
+    var listRect = list.getBoundingClientRect();
+    var tabRect = tab.getBoundingClientRect();
+    var listStyle = getComputedStyle(list);
+    return {
+      overflowY: listStyle.overflowY,
+      hasVerticalOverflow: list.scrollHeight > list.clientHeight + 1,
+      hasHorizontalScrollbar: list.offsetHeight - list.clientHeight > 1,
+      pointerCursor: getComputedStyle(tab).cursor,
+      topGap: Math.round(tabRect.top - listRect.top),
+      tabHeight: Math.round(tabRect.height),
+      tabBarHeight: Math.round(listRect.height),
+    };
+  },
+  activePanelOpacity() {
+    var panel = this.visiblePanel();
+    return panel ? Number(getComputedStyle(panel).opacity) : null;
+  },
+  tabHeights() {
+    var map = {};
+    this.qa('[data-tool-tab]').forEach(function (el) {
+      map[el.getAttribute('data-tool-tab')] =
+        Math.round(el.getBoundingClientRect().height * 10) / 10;
+    });
+    return map;
   }
 };
 true;
@@ -431,6 +460,27 @@ async function main() {
     check("初始 C# 标签处于激活态", initialTabs[0]?.active === true);
     check("页面 header 正常渲染", (await evaluate("window.__t.h1Text()")).includes("C# 脚本转换器"));
     check("页面存在两个代码编辑器", (await evaluate("document.querySelectorAll('.cm-editor').length")) >= 2);
+
+    const tabBarStyle = await evaluate("window.__t.tabBarStyle()");
+    check(
+      "标签栏无垂直溢出（不再出现右侧滚动条）",
+      tabBarStyle?.hasVerticalOverflow === false,
+      JSON.stringify(tabBarStyle),
+    );
+    check(
+      "标签栏隐藏滚动条（overflow-y: hidden）",
+      tabBarStyle?.overflowY === "hidden",
+    );
+    check(
+      "标签栏无横向滚动条占位",
+      tabBarStyle?.hasHorizontalScrollbar === false,
+    );
+    check("鼠标悬停标签为 pointer 光标", tabBarStyle?.pointerCursor === "pointer");
+    check(
+      "标签顶部保留空隙",
+      typeof tabBarStyle?.topGap === "number" && tabBarStyle.topGap >= 2,
+      `topGap=${tabBarStyle?.topGap}px`,
+    );
     await screenshot("01-light-initial.png");
 
     // -------- 2. 编辑器输入 & 打开 SQL 标签 --------
@@ -456,11 +506,33 @@ async function main() {
     );
     await screenshot("02-light-two-tabs.png");
 
-    // -------- 3. 标签点击切换 --------
+    // -------- 3. 标签点击切换 + 切换动画 --------
     await evaluate("window.__t.clickTab('csharp')");
     await sleep(400);
     check("点击标签可切回 C#", (await evaluate("window.__t.h1Text()")).includes("C# 脚本转换器"));
     check("切回后 C# 输入内容仍在", (await evaluate("window.__t.editorText('csharp')")).includes("__KEEP_ALIVE__"));
+
+    // 切到 SQL 的瞬间：打开的标签应处于「长高」动画中
+    await evaluate("window.__t.clickTab('sql')");
+    await sleep(50);
+    const midHeights = await evaluate("window.__t.tabHeights()");
+    await sleep(550);
+    const endHeights = await evaluate("window.__t.tabHeights()");
+    check(
+      "切换标签时激活标签播放长高动画",
+      Boolean(midHeights) &&
+        midHeights.sql > 38 &&
+        midHeights.sql < 44 &&
+        Math.abs(endHeights.sql - 44) <= 1,
+      `mid=${JSON.stringify(midHeights)} end=${JSON.stringify(endHeights)}`,
+    );
+    check(
+      "非激活标签保持较矮",
+      Math.abs(endHeights.csharp - 38) <= 1,
+      `csharp=${endHeights.csharp}`,
+    );
+    await evaluate("window.__t.clickTab('csharp')");
+    await sleep(450);
 
     // -------- 4. 右键菜单内容 --------
     await openTabMenu("csharp");
