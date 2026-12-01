@@ -1,30 +1,9 @@
 import type { Metadata } from "next";
 import React from "react";
-import { ToolMenu } from "@/components/ToolMenu";
-import { uiConfig } from "@/config/uiConfig";
+import type { ToolPageConfig } from "@/config/toolPages";
+import { ToolWorkspace } from "@/components/tool-tabs/ToolWorkspace";
 
-export type ToolPageConfig = {
-  /** 页面主标题（h1） */
-  h1: string;
-  /** 主说明（header 第一段） */
-  lead: React.ReactNode;
-  /** 补充说明（header 第二段，可选） */
-  subLead?: React.ReactNode;
-  /** canonical/url 路径，例如 /sql-convert */
-  path: string;
-  /** 元数据 title */
-  metaTitle: string;
-  /** 元数据 description */
-  metaDescription: string;
-  /** OG/Twitter 的简短 title/description（可与 meta 相同或更短） */
-  shareTitle: string;
-  shareDescription: string;
-  /** JSON-LD SoftwareApplication 信息 */
-  jsonLd: {
-    name: string;
-    description: string;
-  };
-};
+export type { ToolPageConfig } from "@/config/toolPages";
 
 export function createToolMetadata(cfg: ToolPageConfig): Metadata {
   const ogImagePath = `${cfg.path}/opengraph-image`;
@@ -55,7 +34,7 @@ export function createToolMetadata(cfg: ToolPageConfig): Metadata {
   };
 }
 
-function JsonLd({ cfg }: { cfg: ToolPageConfig }) {
+export function ToolJsonLd({ cfg }: { cfg: ToolPageConfig }) {
   const data = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -73,28 +52,17 @@ function JsonLd({ cfg }: { cfg: ToolPageConfig }) {
   );
 }
 
-export function createToolPage(cfg: ToolPageConfig, Content: React.ReactNode) {
+/**
+ * 工具页工厂：输出 JSON-LD + 标签工作区（初始激活对应工具的标签）。
+ * 页面头部/工具主体由 ToolWorkspace 内的 ToolPanel 渲染，以便多标签 keep-alive。
+ */
+export function createToolPage(cfg: ToolPageConfig) {
   return function ToolPage() {
     return (
-      <div className="min-h-screen bg-slate-100 py-4 px-2 dark:bg-dark-base">
-        <div className="w-full rounded-none border-b border-slate-200 bg-white shadow-sm p-4 md:p-6 space-y-6 dark:border-dark-border dark:bg-dark-surface">
-          <JsonLd cfg={cfg} />
-
-          <header className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{cfg.h1}</h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{cfg.lead}</p>
-              {cfg.subLead ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl">{cfg.subLead}</p>
-              ) : null}
-            </div>
-            <div className="pt-0.5">{uiConfig.enableToolMenu ? <ToolMenu /> : null}</div>
-          </header>
-
-          {Content}
-        </div>
-      </div>
+      <>
+        <ToolJsonLd cfg={cfg} />
+        <ToolWorkspace initialKey={cfg.key} />
+      </>
     );
   };
 }
-
